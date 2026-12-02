@@ -30,6 +30,24 @@
                 {{ ingredient.unit }}
             </p>
 
+            {% for message in messages %}
+                <p class="alert alert-success" role="status">{{ message }}</p>
+            {% endfor %}
+
+            <form method="post">
+                {% csrf_token %}
+                {{ form.non_field_errors }}
+                <div class="mb-3">
+                    {{ form.stock_quantity.label_tag }}
+                    {{ form.stock_quantity }}
+                    <div class="form-text" id="{{ form.stock_quantity.auto_id }}_helptext">
+                        {{ form.stock_quantity.help_text }}
+                    </div>
+                    {{ form.stock_quantity.errors }}
+                </div>
+                <button type="submit" class="btn btn-primary">Сохранить количество</button>
+            </form>
+
         </div>
     </div>
 

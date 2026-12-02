@@ -11,6 +11,15 @@
             {{ ingredient.unit }}
         </p>
 
+        <p class="card-text">
+            <strong>В наличии:</strong>
+            {% if ingredient.stock_quantity is not None %}
+                {{ ingredient.stock_quantity|floatformat:"-3" }} {{ ingredient.unit }}
+            {% else %}
+                <span class="text-muted">Количество не указано</span>
+            {% endif %}
+        </p>
+
             <a
                 href="{% url 'ingredients:ingredient_detail' ingredient.id %}"
                 class="btn btn-primary"

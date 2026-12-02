@@ -1,11 +1,18 @@
 from django.core.paginator import Paginator
-from django.shortcuts import render, get_object_or_404
-from .forms import DishFilterForm
-from .models import Dish
-from ingredients.models import Ingredient
+from django.db.models import Prefetch, prefetch_related_objects
+from django.shortcuts import get_object_or_404, redirect, render
+
 from meals.models import Meal
-from django.shortcuts import redirect
-from .forms import DishCreateForm
+from .forms import DishCreateForm, DishFilterForm, DishQuantitiesForm
+from .models import Dish, DishIngredient
+
+
+recipe_ingredients = Prefetch(
+    "dish_ingredients",
+    queryset=DishIngredient.objects.select_related("ingredient").order_by(
+        "ingredient__name"
+    ),
+)
 
 
 def dishes(request):
@@ -43,7 +50,6 @@ def dishes(request):
     dishes_list = (
         Dish.objects
         .select_related("meal")
-        .prefetch_related("ingredients")
     )
 
     # Фильтрация по приёму пищи.
@@ -96,6 +102,7 @@ def dishes(request):
     # Пагинация.
     paginator = Paginator(dishes_list, 5)
     page_obj = paginator.get_page(request.GET.get("page"))
+    prefetch_related_objects(page_obj.object_list, recipe_ingredients)
 
     context = {
         "dishes": page_obj,
@@ -121,29 +128,29 @@ def dish_detail(request, dish_id):
     dish = get_object_or_404(
         Dish.objects
         .select_related("meal")
-        .prefetch_related("ingredients"),
+        .prefetch_related(recipe_ingredients),
         id=dish_id,
     )
-
-    available_ingredients = Ingredient.objects.values_list(
-        "name",
-        flat=True,
+    dish_ingredients = list(dish.dish_ingredients.all())
+    quantities_form = DishQuantitiesForm(
+        dish_ingredients,
+        request.POST if request.method == "POST" else None,
     )
+    if request.method == "POST" and quantities_form.is_valid():
+        quantities_form.save()
+        return redirect("dishes:detail", dish_id=dish.pk)
 
-    availability_text = dish.is_available(
-        available_ingredients
-    )
-
+    missing_ingredients = [
+        item.ingredient for item in dish_ingredients if item.available_portions == 0
+    ]
     context = {
         "dish": dish,
-        "availability_text": availability_text,
+        "dish_ingredients": dish_ingredients,
+        "available_portions": dish.available_portions,
+        "missing_ingredients": missing_ingredients,
+        "quantities_form": quantities_form,
     }
-
-    return render(
-        request,
-        "dishes/dish_detail.html",
-        context,
-    )
+    return render(request, "dishes/dish_detail.html", context)
 
 
 def dish_create(request):

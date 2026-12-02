@@ -1,5 +1,7 @@
-from django.db import models
+from decimal import Decimal
+
 from django.core.validators import MinValueValidator
+from django.db import models
 from ingredients.models import Ingredient
 from meals.models import Meal
 
@@ -33,6 +35,16 @@ class Dish(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.calories} ккал)"
+
+    @property
+    def available_portions(self):
+        """Вернуть число целых порций или None, если данных недостаточно."""
+        portions = [item.available_portions for item in self.dish_ingredients.all()]
+        if 0 in portions:
+            return 0
+        if not portions or None in portions:
+            return None
+        return min(portions)
 
     def is_available(self, available):
         """Проверить наличие всех ингредиентов."""
@@ -107,6 +119,26 @@ class DishIngredient(models.Model):
         on_delete=models.CASCADE,
         related_name="dish_ingredients",
     )
+
+    quantity_per_portion = models.DecimalField(
+        max_digits=10,
+        decimal_places=3,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.001"))],
+        verbose_name="Количество на порцию",
+        help_text="Укажите количество в единицах измерения ингредиента.",
+    )
+
+    @property
+    def available_portions(self):
+        stock = self.ingredient.stock_quantity
+        required = self.quantity_per_portion
+        if not self.ingredient.is_available or stock == 0:
+            return 0
+        if stock is None or required is None or required <= 0:
+            return None
+        return int(stock // required)
 
     class Meta:
         verbose_name = "Ингредиент блюда"

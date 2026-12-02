@@ -15,6 +15,18 @@
             <strong>Приём пищи:</strong>
             {{ dish.meal }}
         </p>
+        <p class="card-text">
+            <strong>Можно приготовить порций:</strong>
+            {% with portions=dish.available_portions %}
+                {% if portions is not None %}
+                    {{ portions }}
+                {% elif dish.dish_ingredients.all %}
+                    Заполните запас и расход на порцию
+                {% else %}
+                    Добавьте ингредиенты
+                {% endif %}
+            {% endwith %}
+        </p>
 
         <a
             href="{% url 'dishes:detail' dish.id %}"

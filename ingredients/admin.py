@@ -10,11 +10,13 @@ class IngredientAdmin(admin.ModelAdmin):
         "id",
         "name",
         "unit",
+        "stock_quantity",
+        "is_available",
     )
 
     search_fields = ("name",)
 
-    list_filter = ("unit",)
+    list_filter = ("unit", "is_available")
 
     ordering = ("name",)
 

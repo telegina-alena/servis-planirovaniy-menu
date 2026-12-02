@@ -1,16 +1,18 @@
 
 {% extends "base.html" %}
 
-{% block title %}{{ dish.name }} — Кулинарная книга{% endblock %}
+{% block title %}
+    {{ dish.name }} — Кулинарная книга
+{% endblock %}
 
 {% block content %}
-
-{% if dish %}
 
 <div class="card">
     <div class="card-body">
 
-        <h1 class="card-title">{{ dish.name }}</h1>
+        <h1 class="card-title">
+            {{ dish.name }}
+        </h1>
 
         <p>
             <strong>ID:</strong> {{ dish.id }}
@@ -27,12 +29,20 @@
         </p>
 
         <div class="mb-3">
-            <strong>Ингредиенты:</strong>
+            <strong>Ингредиенты на порцию:</strong>
 
             <ul class="mt-2">
-                {% for ingredient in dish.ingredients.all %}
+                {% for item in dish_ingredients %}
                     <li>
-                        {{ ingredient.name }} ({{ ingredient.unit }})
+                        {{ item.ingredient.name }}
+                        {% if item.quantity_per_portion is not None %}
+                            — {{ item.quantity_per_portion }} {{ item.ingredient.unit }}
+                        {% else %}
+                            <span class="text-muted">— расход на порцию не указан</span>
+                        {% endif %}
+                        {% if item.ingredient.stock_quantity is None %}
+                            <span class="text-muted">(запас не указан)</span>
+                        {% endif %}
                     </li>
                 {% empty %}
                     <li class="text-muted">
@@ -43,9 +53,89 @@
         </div>
 
         <p>
-            <strong>Наличие ингредиентов:</strong>
-            {{ availability_text }}
+            <strong>Можно приготовить порций:</strong>
+            {% if available_portions is not None %}
+                {{ available_portions }}
+            {% elif dish_ingredients %}
+                Заполните запас и расход на порцию
+            {% else %}
+                Добавьте ингредиенты
+            {% endif %}
         </p>
+
+        <div class="mt-3">
+
+            {% if available_portions is not None or not dish_ingredients %}
+                <strong>Статус приготовления:</strong>
+            {% endif %}
+
+            {% if available_portions %}
+
+                <div class="alert alert-success mt-2">
+                    <strong>Можно приготовить!</strong>
+                    <p class="mb-0">
+                        Все необходимые ингредиенты есть в наличии.
+                    </p>
+                </div>
+
+            {% elif missing_ingredients %}
+
+                <div class="alert alert-danger mt-2">
+                    <strong>Не хватает ингредиентов!</strong>
+
+                    <p class="mb-1">
+                        Для одной порции не хватает:
+                    </p>
+
+                    <ul class="mb-0">
+                        {% for ingredient in missing_ingredients %}
+                            <li>
+                                {{ ingredient.name }}
+                                ({{ ingredient.unit }})
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+            {% elif not dish_ingredients %}
+
+                <div class="alert alert-warning mt-2">
+                    Добавьте ингредиенты, чтобы проверить
+                    возможность приготовления.
+                </div>
+
+            {% endif %}
+
+        </div>
+
+        {% if dish_ingredients %}
+            <details class="my-3"{% if quantities_form.is_bound or available_portions is None %} open{% endif %}>
+                <summary>Запасы и расход на порцию</summary>
+                <form method="post" class="mt-2">
+                    {% csrf_token %}
+                    <p class="text-muted">Запас ингредиента общий для всех блюд. Укажите 0, если ингредиент закончился.</p>
+                    {{ quantities_form.non_field_errors }}
+                    {% for name, quantity, stock in quantities_form.ingredient_fields %}
+                        <fieldset class="mb-3">
+                            <legend class="fs-6 fw-bold">{{ name }}</legend>
+                            <div class="row g-2">
+                                <div class="col-sm-6">
+                                    {{ quantity.label_tag }}
+                                    {{ quantity }}
+                                    {{ quantity.errors }}
+                                </div>
+                                <div class="col-sm-6">
+                                    {{ stock.label_tag }}
+                                    {{ stock }}
+                                    {{ stock.errors }}
+                                </div>
+                            </div>
+                        </fieldset>
+                    {% endfor %}
+                    <button type="submit" class="btn btn-primary">Сохранить количества</button>
+                </form>
+            </details>
+        {% endif %}
 
         <a href="{% url 'dishes:edit' dish.id %}"
            class="btn btn-primary">
@@ -54,14 +144,6 @@
 
     </div>
 </div>
-
-{% else %}
-
-<h1 class="text-danger">Блюдо не найдено</h1>
-
-<p>Блюдо с указанным идентификатором отсутствует.</p>
-
-{% endif %}
 
 <a href="{% url 'dishes:list' %}"
    class="btn btn-outline-secondary mt-3">

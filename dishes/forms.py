@@ -2,7 +2,7 @@
 from django import forms
 from django.db import transaction
 
-from .models import Dish, DishIngredient
+from .models import Dish
 from ingredients.models import Ingredient
 from meals.models import Meal
 
@@ -108,79 +108,55 @@ class DishCreateForm(forms.ModelForm):
                 self.instance.ingredients.all()
             )
 
+    def _save_m2m(self):
+        super()._save_m2m()
+        self.instance.ingredients.set(self.cleaned_data["ingredients"])
+
     def save(self, commit=True):
-        """Сохранить блюдо и связанные ингредиенты."""
+        if not commit:
+            return super().save(commit=False)
 
-        dish = super().save(commit=False)
+        with transaction.atomic():
+            return super().save()
 
-        if commit:
-            with transaction.atomic():
-                dish.save()
-                self.save_m2m()
 
-                DishIngredient.objects.filter(
-                    dish=dish
-                ).delete()
+class DishQuantitiesForm(forms.Form):
+    """Запасы ингредиентов и нормы расхода для одного блюда."""
 
-                DishIngredient.objects.bulk_create([
-                    DishIngredient(
-                        dish=dish,
-                        ingredient=ingredient,
-                    )
-                    for ingredient in self.cleaned_data.get(
-                        "ingredients", []
-                    )
-                ])
-        
-    def save(self, commit=True):
-        """Сохранить блюдо и связанные ингредиенты."""
-
-        dish = super().save(commit=False)
-
-        def save_ingredients():
-            DishIngredient.objects.filter(
-                dish=dish
-            ).delete()
-
-            DishIngredient.objects.bulk_create([
-                DishIngredient(
-                    dish=dish,
-                    ingredient=ingredient,
+    def __init__(self, recipe, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.recipe = recipe
+        for item in recipe:
+            for record, field_name in (
+                (item, "quantity_per_portion"),
+                (item.ingredient, "stock_quantity"),
+            ):
+                model_field = record._meta.get_field(field_name)
+                self.fields[f"{field_name}_{item.pk}"] = model_field.formfield(
+                    initial=getattr(record, field_name),
+                    validators=model_field.validators,
+                    label=f"{model_field.verbose_name.capitalize()}, {item.ingredient.unit}",
+                    widget=forms.NumberInput(attrs={"class": "form-control"}),
                 )
-                for ingredient in self.cleaned_data.get(
-                    "ingredients", []
-                )
-            ])
 
-        
-    def save(self, commit=True):
-        """Сохранить блюдо и связанные ингредиенты."""
+    def ingredient_fields(self):
+        for item in self.recipe:
+            yield (
+                item.ingredient.name,
+                self[f"quantity_per_portion_{item.pk}"],
+                self[f"stock_quantity_{item.pk}"],
+            )
 
-        dish = super().save(commit=False)
+    @transaction.atomic
+    def save(self):
+        changed_fields = self.data.keys() & set(self.changed_data)
+        for item in self.recipe:
+            quantity_field = f"quantity_per_portion_{item.pk}"
+            stock_field = f"stock_quantity_{item.pk}"
 
-        def save_ingredients():
-            DishIngredient.objects.filter(
-                dish=dish
-            ).delete()
+            if quantity_field in changed_fields:
+                item.quantity_per_portion = self.cleaned_data[quantity_field]
+                item.save(update_fields=["quantity_per_portion"])
 
-            DishIngredient.objects.bulk_create([
-                DishIngredient(
-                    dish=dish,
-                    ingredient=ingredient,
-                )
-                for ingredient in self.cleaned_data.get(
-                    "ingredients", []
-                )
-            ])
-
-        if commit:
-            with transaction.atomic():
-                dish.save()
-                save_ingredients()
-        else:
-            def save_m2m():
-                save_ingredients()
-
-            self.save_m2m = save_m2m
-
-        return dish
+            if stock_field in changed_fields:
+                item.ingredient.update_stock_quantity(self.cleaned_data[stock_field])
