@@ -9,6 +9,38 @@ from meals.models import Meal
 class Dish(models.Model):
     """Блюдо кулинарной книги."""
 
+    class Status:
+        """Статус приготовления блюда по запасам и расходу ингредиентов."""
+
+        READY = "ready"
+        INSUFFICIENT_STOCK = "insufficient_stock"
+        MISSING_QUANTITIES = "missing_quantities"
+        NO_INGREDIENTS = "no_ingredients"
+
+        def __init__(self, recipe):
+            portions_by_ingredient = [
+                (item.ingredient, item.available_portions) for item in recipe
+            ]
+            self.missing_ingredients = [
+                ingredient
+                for ingredient, portions in portions_by_ingredient
+                if portions == 0
+            ]
+            self.available_portions = None
+
+            if not portions_by_ingredient:
+                self.state = self.NO_INGREDIENTS
+            elif self.missing_ingredients:
+                self.state = self.INSUFFICIENT_STOCK
+                self.available_portions = 0
+            elif any(portions is None for _, portions in portions_by_ingredient):
+                self.state = self.MISSING_QUANTITIES
+            else:
+                self.state = self.READY
+                self.available_portions = min(
+                    portions for _, portions in portions_by_ingredient
+                )
+
     name = models.CharField(
         max_length=200,
         verbose_name="Название",
@@ -37,14 +69,13 @@ class Dish(models.Model):
         return f"{self.name} ({self.calories} ккал)"
 
     @property
+    def status(self):
+        return self.Status(self.dish_ingredients.all())
+
+    @property
     def available_portions(self):
         """Вернуть число целых порций или None, если данных недостаточно."""
-        portions = [item.available_portions for item in self.dish_ingredients.all()]
-        if 0 in portions:
-            return 0
-        if not portions or None in portions:
-            return None
-        return min(portions)
+        return self.status.available_portions
 
     def is_available(self, available):
         """Проверить наличие всех ингредиентов."""

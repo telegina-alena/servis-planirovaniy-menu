@@ -17,10 +17,10 @@
         </p>
         <p class="card-text">
             <strong>Можно приготовить порций:</strong>
-            {% with portions=dish.available_portions %}
-                {% if portions is not None %}
-                    {{ portions }}
-                {% elif dish.dish_ingredients.all %}
+            {% with status=dish.status %}
+                {% if status.available_portions is not None %}
+                    {{ status.available_portions }}
+                {% elif status.state == status.MISSING_QUANTITIES %}
                     Заполните запас и расход на порцию
                 {% else %}
                     Добавьте ингредиенты

@@ -54,9 +54,9 @@
 
         <p>
             <strong>Можно приготовить порций:</strong>
-            {% if available_portions is not None %}
-                {{ available_portions }}
-            {% elif dish_ingredients %}
+            {% if status.available_portions is not None %}
+                {{ status.available_portions }}
+            {% elif status.state == status.MISSING_QUANTITIES %}
                 Заполните запас и расход на порцию
             {% else %}
                 Добавьте ингредиенты
@@ -65,11 +65,11 @@
 
         <div class="mt-3">
 
-            {% if available_portions is not None or not dish_ingredients %}
+            {% if status.state != status.MISSING_QUANTITIES %}
                 <strong>Статус приготовления:</strong>
             {% endif %}
 
-            {% if available_portions %}
+            {% if status.state == status.READY %}
 
                 <div class="alert alert-success mt-2">
                     <strong>Можно приготовить!</strong>
@@ -78,7 +78,7 @@
                     </p>
                 </div>
 
-            {% elif missing_ingredients %}
+            {% elif status.state == status.INSUFFICIENT_STOCK %}
 
                 <div class="alert alert-danger mt-2">
                     <strong>Не хватает ингредиентов!</strong>
@@ -88,7 +88,7 @@
                     </p>
 
                     <ul class="mb-0">
-                        {% for ingredient in missing_ingredients %}
+                        {% for ingredient in status.missing_ingredients %}
                             <li>
                                 {{ ingredient.name }}
                                 ({{ ingredient.unit }})
@@ -97,7 +97,7 @@
                     </ul>
                 </div>
 
-            {% elif not dish_ingredients %}
+            {% elif status.state == status.NO_INGREDIENTS %}
 
                 <div class="alert alert-warning mt-2">
                     Добавьте ингредиенты, чтобы проверить
@@ -109,7 +109,7 @@
         </div>
 
         {% if dish_ingredients %}
-            <details class="my-3"{% if quantities_form.is_bound or available_portions is None %} open{% endif %}>
+            <details class="my-3"{% if quantities_form.is_bound or status.state == status.MISSING_QUANTITIES %} open{% endif %}>
                 <summary>Запасы и расход на порцию</summary>
                 <form method="post" class="mt-2">
                     {% csrf_token %}

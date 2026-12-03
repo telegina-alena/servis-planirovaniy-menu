@@ -140,14 +140,10 @@ def dish_detail(request, dish_id):
         quantities_form.save()
         return redirect("dishes:detail", dish_id=dish.pk)
 
-    missing_ingredients = [
-        item.ingredient for item in dish_ingredients if item.available_portions == 0
-    ]
     context = {
         "dish": dish,
         "dish_ingredients": dish_ingredients,
-        "available_portions": dish.available_portions,
-        "missing_ingredients": missing_ingredients,
+        "status": dish.status,
         "quantities_form": quantities_form,
     }
     return render(request, "dishes/dish_detail.html", context)
